@@ -9,6 +9,7 @@
     "lint": "vp lint",
     "preview": "vp preview",
     "prepare": "vp config",
+    "check": "vp check",
     "up": "taze major -I",
     "add": "shadcn add"
   },
