@@ -7,91 +7,59 @@ interface Token {
   value: string
 }
 
-function tokenize(json: string): Token[] {
+/** Beyond this many characters, highlighting would create too many DOM nodes to stay responsive. */
+const MAX_HIGHLIGHT_CHARS = 200_000
+
+const WHITESPACE = /\s/
+const NUMBER_CHAR = /[-\d.eE+]/
+
+/** Tokenizes one line. JSON strings never contain raw newlines, so lines can be handled alone. */
+function tokenizeLine(line: string): Token[] {
   const tokens: Token[] = []
   let index = 0
 
-  while (index < json.length) {
-    const char = json[index]
+  while (index < line.length) {
+    const char = line.charAt(index)
 
-    // Whitespace
-    if (/\s/.test(char)) {
-      let ws = ''
-      while (index < json.length && /\s/.test(json[index]!)) {
-        ws += json[index]
-        index++
-      }
-      tokens.push({ type: 'whitespace', value: ws })
+    if (WHITESPACE.test(char)) {
+      const start = index
+      while (index < line.length && WHITESPACE.test(line.charAt(index))) index++
+      tokens.push({ type: 'whitespace', value: line.slice(start, index) })
       continue
     }
 
-    // String
     if (char === '"') {
-      let string_ = '"'
+      const start = index
       index++
-
-      while (index < json.length && json[index] !== '"') {
-        if (json[index] === '\\') {
-          string_ += json[index]
-          index++
-        }
-
-        string_ += json[index]
-        index++
+      while (index < line.length && line.charAt(index) !== '"') {
+        index += line.charAt(index) === '\\' ? 2 : 1
       }
+      index = Math.min(index + 1, line.length)
 
-      string_ += '"'
-      index++
-
-      let index_ = index
-      while (index_ < json.length && /\s/.test(json[index_]!)) index_++
-
-      const isKey = json[index_] === ':'
-
+      let lookahead = index
+      while (lookahead < line.length && WHITESPACE.test(line.charAt(lookahead))) lookahead++
       tokens.push({
-        type: isKey ? 'key' : 'string',
-        value: string_,
+        type: line.charAt(lookahead) === ':' ? 'key' : 'string',
+        value: line.slice(start, index),
       })
-
       continue
     }
 
-    // Number
-    if (/[-\d]/.test(char)) {
-      let number_ = ''
-      while (index < json.length && /[-\d.eE+]/.test(json[index]!)) {
-        number_ += json[index]
-        index++
-      }
-
-      tokens.push({ type: 'number', value: number_ })
+    if (char === '-' || (char >= '0' && char <= '9')) {
+      const start = index
+      while (index < line.length && NUMBER_CHAR.test(line.charAt(index))) index++
+      tokens.push({ type: 'number', value: line.slice(start, index) })
       continue
     }
 
-    // Boolean / null
-    if (json.startsWith('true', index)) {
-      tokens.push({ type: 'boolean', value: 'true' })
-      index += 4
+    const literal = ['true', 'false', 'null'].find((word) => line.startsWith(word, index))
+    if (literal) {
+      tokens.push({ type: literal === 'null' ? 'null' : 'boolean', value: literal })
+      index += literal.length
       continue
     }
 
-    if (json.startsWith('false', index)) {
-      tokens.push({ type: 'boolean', value: 'false' })
-      index += 5
-      continue
-    }
-
-    if (json.startsWith('null', index)) {
-      tokens.push({ type: 'null', value: 'null' })
-      index += 4
-      continue
-    }
-
-    // Punctuation
-    tokens.push({
-      type: 'punctuation',
-      value: json[index],
-    })
+    tokens.push({ type: 'punctuation', value: char })
     index++
   }
 
@@ -109,97 +77,57 @@ const colorMap: Record<TokenType, string> = {
 }
 
 interface JsonHighlightProperties {
+  /** Rendered exactly as given: pass pretty or compact text and that is what is shown. */
   json: string
   className?: string
+  /** Wrap long lines (used for compact output, which is a single line). Pretty output scrolls instead. */
+  wrap?: boolean
 }
 
-export function JsonHighlight({ json, className }: JsonHighlightProperties) {
-  const tokens = useMemo<Token[]>(() => {
-    try {
-      const parsed = JSON.parse(json)
-      const formatted = JSON.stringify(parsed, null, 2)
-      return tokenize(formatted)
-    } catch {
-      return [{ type: 'string', value: json }]
-    }
-  }, [json])
+export function JsonHighlight({ json, className, wrap = false }: JsonHighlightProperties) {
+  const plainLines = useMemo(() => json.split('\n'), [json])
+  const highlight = json.length <= MAX_HIGHLIGHT_CHARS
+  const lines = useMemo<Token[][] | null>(
+    () => (highlight ? plainLines.map((line) => tokenizeLine(line)) : null),
+    [highlight, plainLines],
+  )
 
-  const lines = useMemo<Token[][]>(() => {
-    const result: Token[][] = [[]]
-
-    for (const token of tokens) {
-      const currentLine = result.at(-1)!
-
-      if (token.type === 'whitespace' && token.value.includes('\n')) {
-        const parts = token.value.split('\n')
-
-        if (parts[0]) {
-          currentLine.push({
-            type: 'whitespace',
-            value: parts[0],
-          })
-        }
-
-        for (let index = 1; index < parts.length; index++) {
-          result.push([])
-
-          if (parts[index]) {
-            result.at(-1)!.push({
-              type: 'whitespace',
-              value: parts[index],
-            })
-          }
-        }
-      } else {
-        currentLine.push(token)
-      }
-    }
-
-    return result
-  }, [tokens])
-
-  const lineCount = lines.length
-  const gutterWidth = String(lineCount).length
+  const gutterWidth = String(plainLines.length).length
 
   return (
     <pre className={className}>
       <code>
-        {lines.map((lineTokens, lineIndex) => {
-          const lineNumber = lineIndex + 1
+        {!highlight && (
+          <span className="block pb-2 font-sans text-xs text-muted-foreground/60 italic select-none">
+            Syntax highlighting is off for large output.
+          </span>
+        )}
+        {plainLines.map((line, lineIndex) => (
+          <span key={lineIndex} className="flex">
+            <span
+              className="shrink-0 pr-3 text-right font-mono text-xs text-muted-foreground/25 select-none"
+              style={{ minWidth: `${gutterWidth + 1.5}ch` }}
+              aria-hidden="true"
+            >
+              {lineIndex + 1}
+            </span>
 
-          return (
-            <span key={lineIndex} className="flex">
-              <span
-                className="flex-shrink-0 pr-3 text-right font-mono text-xs text-muted-foreground/25 select-none"
-                style={{ minWidth: `${gutterWidth + 1.5}ch` }}
-                aria-hidden="true"
-              >
-                {lineNumber}
-              </span>
+            <span
+              className="mr-3 shrink-0 border-l border-border/20 select-none"
+              aria-hidden="true"
+            />
 
-              <span
-                className="mr-3 flex-shrink-0 border-l border-border/20 select-none"
-                aria-hidden="true"
-              />
-
-              <span className="flex-1">
-                {lineTokens.map((token, tokIndex) => {
-                  const key = `${lineIndex}-${tokIndex}`
-
-                  if (token.type === 'whitespace') {
-                    return <span key={key}>{token.value}</span>
-                  }
-
-                  return (
-                    <span key={key} className={colorMap[token.type]}>
+            <span className={wrap ? 'min-w-0 flex-1 break-all whitespace-pre-wrap' : 'flex-1'}>
+              {lines
+                ? lines[lineIndex]?.map((token, tokenIndex) => (
+                    <span key={tokenIndex} className={colorMap[token.type]}>
                       {token.value}
                     </span>
-                  )
-                })}
-              </span>
+                  ))
+                : line}
             </span>
-          )
-        })}
+          </span>
+        ))}
       </code>
     </pre>
   )

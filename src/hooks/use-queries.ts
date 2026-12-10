@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { openDB } from 'idb'
+import { openDB, type IDBPDatabase } from 'idb'
 
 export interface Dataset {
   id: number
@@ -8,12 +8,16 @@ export interface Dataset {
   name: string
 }
 
+// Kept as the original name on purpose: renaming the app must not orphan datasets people already saved.
 const DB_NAME = 'json-data-builder'
 const STORE_NAME = 'datasets'
 const DB_VERSION = 1
 
-async function getDatabase() {
-  return openDB(DB_NAME, DB_VERSION, {
+let databasePromise: Promise<IDBPDatabase> | null = null
+
+/** One shared connection instead of a new, never-closed one per call. */
+function getDatabase(): Promise<IDBPDatabase> {
+  databasePromise ??= openDB(DB_NAME, DB_VERSION, {
     upgrade(database) {
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         const store = database.createObjectStore(STORE_NAME, {
@@ -23,22 +27,26 @@ async function getDatabase() {
         store.createIndex('name', 'name', { unique: false })
       }
     },
+    terminated() {
+      databasePromise = null
+    },
+  }).catch((error: unknown) => {
+    databasePromise = null
+    throw error
   })
+  return databasePromise
 }
 
 async function getAllDatasets(): Promise<Dataset[]> {
   const database = await getDatabase()
-  return database.getAll(STORE_NAME)
+  const datasets: Dataset[] = await database.getAll(STORE_NAME)
+  return datasets.toSorted((a, b) => b.created - a.created)
 }
 
 async function saveDataset(name: string, json: string): Promise<number> {
   const database = await getDatabase()
-  const id = await database.add(STORE_NAME, {
-    name,
-    json,
-    created: Date.now(),
-  })
-  return id as number
+  const id = await database.add(STORE_NAME, { name, json, created: Date.now() })
+  return Number(id)
 }
 
 async function deleteDataset(id: number): Promise<void> {
@@ -50,29 +58,23 @@ export function useGetAllDatasets() {
   return useQuery<Dataset[]>({
     queryKey: ['datasets'],
     queryFn: getAllDatasets,
+    // IndexedDB failures (private mode, blocked storage) are not transient: show the error at once.
+    retry: false,
   })
 }
 
 export function useSaveDataset() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ name, json }: { name: string; json: string }) => {
-      return saveDataset(name, json)
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['datasets'] })
-    },
+    mutationFn: ({ name, json }: { name: string; json: string }) => saveDataset(name, json),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['datasets'] }),
   })
 }
 
 export function useDeleteDataset() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      return deleteDataset(id)
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['datasets'] })
-    },
+    mutationFn: (id: number) => deleteDataset(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['datasets'] }),
   })
 }

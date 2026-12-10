@@ -1,29 +1,47 @@
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Button } from 'components/ui/button'
+import {
+  IconBrackets,
+  IconChevronDown,
+  IconDeviceFloppy,
+  IconDownload,
+  IconFolderOpen,
+  IconInfoCircle,
+  IconRotate,
+  IconUpload,
+} from '@tabler/icons-react'
+import type { ChangeEvent, RefObject } from 'react'
+
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from 'components/ui/dropdown-menu'
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { MOD_KEY } from '@/lib/platform'
 
 type HeaderProperties = {
-  fileInputReference: React.RefObject<HTMLInputElement | null>
-  handleImport: (event: React.ChangeEvent<HTMLInputElement>) => void
+  fileInputReference: RefObject<HTMLInputElement | null>
+  /** True while there are no objects: nothing to export, save or clear. */
+  isEmpty: boolean
+  handleImport: (event: ChangeEvent<HTMLInputElement>) => void
   handleExport: () => void
   setSaveDialogOpen: (open: boolean) => void
   setSavedDatasetsOpen: (open: boolean) => void
   setClearDialogOpen: (open: boolean) => void
+  setAboutDialogOpen: (open: boolean) => void
 }
 
 export function Header({
   fileInputReference,
+  isEmpty,
   handleImport,
   handleExport,
   setSaveDialogOpen,
   setSavedDatasetsOpen,
   setClearDialogOpen,
+  setAboutDialogOpen,
 }: HeaderProperties) {
   return (
     <header
@@ -33,18 +51,13 @@ export function Header({
       <div className="flex h-12 items-center gap-2 px-4">
         {/* Brand */}
         <div className="mr-auto flex items-center gap-2">
-          <div className="drop-shadow-glow flex items-center gap-1.5 rounded-lg bg-primary-light/15 p-1 shadow-glow">
-            <ILucideBrackets className="h-4 w-4 text-primary-light" />
+          <div className="drop-shadow-glow flex items-center gap-1.5 rounded-lg bg-primary/15 p-1 shadow-glow">
+            <IconBrackets className="h-4 w-4 text-primary" />
           </div>
 
-          <span className="hidden font-mono text-sm font-semibold tracking-widest text-muted-foreground transition-colors duration-200 select-none hover:text-foreground sm:block">
-            JSON Data Builder
-            <span className="ml-0.5 animate-blink text-primary-light/70">_</span>
-          </span>
-
-          <span className="font-mono text-sm font-semibold tracking-widest text-muted-foreground transition-colors duration-200 select-none hover:text-foreground sm:hidden">
-            JSON Builder
-            <span className="ml-0.5 animate-blink text-primary-light/70">_</span>
+          <span className="font-mono text-sm font-semibold tracking-widest text-muted-foreground transition-colors duration-200 select-none hover:text-foreground">
+            ArrayKit
+            <span className="ml-0.5 animate-blink text-primary/70">_</span>
           </span>
         </div>
 
@@ -60,51 +73,63 @@ export function Header({
           />
 
           <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                data-ocid="toolbar.upload_button"
-                variant="ghost"
-                size="sm"
-                onClick={() => fileInputReference?.current?.click()}
-                className="h-8 gap-1.5 font-mono text-xs text-muted-foreground transition-all duration-150 hover:text-foreground"
-              >
-                <ILucideUpload className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Import</span>
-              </Button>
+            <TooltipTrigger
+              render={
+                <Button
+                  data-ocid="toolbar.upload_button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => fileInputReference.current?.click()}
+                  aria-label="Import JSON file"
+                  className="h-8 gap-1.5 font-mono text-xs text-muted-foreground transition-all duration-150 hover:text-foreground"
+                />
+              }
+            >
+              <IconUpload className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Import</span>
             </TooltipTrigger>
-            <TooltipContent className="text-xs">Import JSON file (Ctrl+I)</TooltipContent>
+            <TooltipContent className="text-xs">Import JSON file ({MOD_KEY}I)</TooltipContent>
           </Tooltip>
 
           <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                data-ocid="toolbar.primary_button"
-                variant="default"
-                size="sm"
-                onClick={handleExport}
-                className="h-8 gap-1.5 font-mono text-xs shadow-sm transition-all duration-150"
-              >
-                <ILucideDownload className="h-3.5 w-3.5" />
-                Export
-              </Button>
+            <TooltipTrigger
+              render={
+                <Button
+                  data-ocid="toolbar.primary_button"
+                  variant="default"
+                  size="sm"
+                  onClick={handleExport}
+                  disabled={isEmpty}
+                  className="h-8 gap-1.5 font-mono text-xs shadow-sm transition-all duration-150"
+                />
+              }
+            >
+              <IconDownload className="h-3.5 w-3.5" />
+              Export
             </TooltipTrigger>
-            <TooltipContent className="text-xs">Export as .json file (Ctrl+E)</TooltipContent>
+            <TooltipContent className="text-xs">
+              {isEmpty ? 'Add an object to export' : `Export as .json file (${MOD_KEY}E)`}
+            </TooltipContent>
           </Tooltip>
 
           <DropdownMenu>
             <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    data-ocid="toolbar.dropdown_menu"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 gap-1 px-2 font-mono text-xs text-muted-foreground transition-all duration-150 hover:text-foreground"
-                    aria-label="More actions"
-                  >
-                    <ILucideChevronDown className="h-3.5 w-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        data-ocid="toolbar.dropdown_menu"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-1 px-2 font-mono text-xs text-muted-foreground transition-all duration-150 hover:text-foreground"
+                        aria-label="More actions"
+                      />
+                    }
+                  />
+                }
+              >
+                <IconChevronDown className="h-3.5 w-3.5" />
               </TooltipTrigger>
               <TooltipContent className="text-xs">More actions</TooltipContent>
             </Tooltip>
@@ -112,12 +137,13 @@ export function Header({
             <DropdownMenuContent align="end" className="w-44 font-mono text-xs">
               <DropdownMenuItem
                 data-ocid="toolbar.save_button"
+                disabled={isEmpty}
                 onClick={() => setSaveDialogOpen(true)}
                 className="cursor-pointer gap-2 text-xs"
               >
-                <ILucideSave className="h-3.5 w-3.5 text-muted-foreground" />
+                <IconDeviceFloppy className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>Save dataset</span>
-                <span className="ml-auto text-muted-foreground/50">⌘S</span>
+                <span className="ml-auto text-muted-foreground/50">{MOD_KEY}S</span>
               </DropdownMenuItem>
 
               <DropdownMenuItem
@@ -125,7 +151,7 @@ export function Header({
                 onClick={() => setSavedDatasetsOpen(true)}
                 className="cursor-pointer gap-2 text-xs"
               >
-                <ILucideFolderOpen className="h-3.5 w-3.5 text-muted-foreground" />
+                <IconFolderOpen className="h-3.5 w-3.5 text-muted-foreground" />
                 <span>Saved datasets</span>
               </DropdownMenuItem>
 
@@ -133,11 +159,23 @@ export function Header({
 
               <DropdownMenuItem
                 data-ocid="toolbar.delete_button"
+                disabled={isEmpty}
                 onClick={() => setClearDialogOpen(true)}
                 className="cursor-pointer gap-2 text-xs text-destructive focus:bg-destructive/10 focus:text-destructive"
               >
-                <ILucideRotateCcw className="h-3.5 w-3.5" />
+                <IconRotate className="h-3.5 w-3.5" />
                 <span>Clear all</span>
+              </DropdownMenuItem>
+
+              <DropdownMenuSeparator />
+
+              <DropdownMenuItem
+                data-ocid="toolbar.about_button"
+                onClick={() => setAboutDialogOpen(true)}
+                className="cursor-pointer gap-2 text-xs"
+              >
+                <IconInfoCircle className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>About ArrayKit</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

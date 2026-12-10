@@ -1,3 +1,5 @@
+const CURRENT_YEAR = new Date().getFullYear()
+
 type FooterProperties = {
   propsCount: number
 }
@@ -15,12 +17,12 @@ export function Footer({ propsCount }: FooterProperties) {
       </span>
 
       <a
-        href="https://github.com/art70x"
+        href="https://art70x.github.io/"
         target="_blank"
         rel="noopener noreferrer"
         className="font-mono text-xs text-muted-foreground/40 transition-colors hover:text-muted-foreground/70"
       >
-        &copy; {new Date().getFullYear()}. Built with ♥ by art70x
+        &copy; {CURRENT_YEAR}. Built with ♥ by art70x
       </a>
     </footer>
   )
